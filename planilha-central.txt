@@ -1,0 +1,62 @@
+/* Registro Fauna BR – recebe as fichas dos celulares nesta Planilha Google.
+   Instalar: Planilha Google nova > Extensões > Apps Script > cole este código >
+   troque a CHAVE > Implantar > Nova implantação > App da Web >
+   Executar como: Eu | Quem pode acessar: Qualquer pessoa > copie o endereço /exec. */
+var CHAVE = 'TROQUE-ESTA-CHAVE';
+var PASTA_FOTOS = 'Registro Fauna BR - Fotos';
+
+function doPost(e) {
+  var trava = LockService.getScriptLock();
+  try {
+    var p = JSON.parse(e.postData.contents);
+    if (CHAVE === 'TROQUE-ESTA-CHAVE') return resp({ ok: false, erro: 'troque a CHAVE no Apps Script' });
+    if (p.chave !== CHAVE) return resp({ ok: false, erro: 'chave de acesso incorreta' });
+    trava.waitLock(25000);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (p.acao === 'teste') return resp({ ok: true, nome: ss.getName() });
+    if (p.acao === 'foto') { guardaFoto(p); return resp({ ok: true }); }
+    if (p.acao === 'ficha') {
+      ['Animais', 'Vistorias', 'Percursos'].forEach(function (n) { atualiza(ss, n, p.tabelas[n], p.uuid); });
+      SpreadsheetApp.flush();
+      return resp({ ok: true });
+    }
+    return resp({ ok: false, erro: 'pedido desconhecido' });
+  } catch (x) {
+    return resp({ ok: false, erro: String(x.message || x) });
+  } finally { trava.releaseLock(); }
+}
+function resp(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/* Atualiza a linha que já existe, inclui a nova e remove a que saiu da ficha. */
+function atualiza(ss, nome, t, uuid) {
+  var nc = t.c.length, s = ss.getSheetByName(nome);
+  if (!s) {
+    s = ss.insertSheet(nome);
+    s.getRange(1, 1, 1, nc).setValues([t.c]).setFontWeight('bold').setBackground('#50164A').setFontColor('#ffffff').setWrap(true);
+    s.setFrozenRows(1);
+    s.hideColumns(nc);
+  }
+  var ult = s.getLastRow(), onde = {};
+  if (ult > 1) s.getRange(2, nc, ult - 1, 1).getValues().forEach(function (r, i) {
+    var k = String(r[0]);
+    if (k === uuid || k.indexOf(uuid + '#') === 0) onde[k] = i + 2;
+  });
+  t.l.forEach(function (l) {
+    var k = String(l[nc - 1]), n = onde[k] || s.getLastRow() + 1;
+    var f = l.map(function (x) { return x && x.d ? 'dd/MM/yyyy' : x && x.h ? 'HH:mm' : typeof x === 'string' ? '@' : 'General'; });
+    var v = l.map(function (x) {
+      if (x && x.d) { var a = x.d.split('-'); return new Date(+a[0], a[1] - 1, +a[2]); }
+      if (x && x.h) return (+x.h.slice(0, 2) * 60 + +x.h.slice(3)) / 1440;
+      return x === null || x === undefined ? '' : x;
+    });
+    s.getRange(n, 1, 1, nc).setNumberFormats([f]).setValues([v]);
+    delete onde[k];
+  });
+  Object.keys(onde).map(function (k) { return onde[k]; }).sort(function (a, b) { return b - a; }).forEach(function (n) { s.deleteRow(n); });
+}
+function guardaFoto(p) {
+  var it = DriveApp.getFoldersByName(PASTA_FOTOS), pasta = it.hasNext() ? it.next() : DriveApp.createFolder(PASTA_FOTOS);
+  var velhas = pasta.getFilesByName(p.nome);
+  while (velhas.hasNext()) velhas.next().setTrashed(true);
+  pasta.createFile(Utilities.newBlob(Utilities.base64Decode(p.dados), 'image/jpeg', p.nome));
+}

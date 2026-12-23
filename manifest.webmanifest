@@ -1,0 +1,25 @@
+{
+ "name": "Registro Fauna BR",
+ "short_name": "Registro Fauna BR",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#0C120B",
+ "theme_color": "#50164A",
+ "lang": "pt-BR",
+ "icons": [
+  {
+   "src": "icone-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icone-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
